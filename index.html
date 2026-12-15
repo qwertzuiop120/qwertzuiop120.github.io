@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>VLESS Subscription Builder</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1b1f24;--mu:#6b7280;--bd:#e3e6ea;--ac:#2563eb}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1216;--card:#181c22;--tx:#e8eaed;--mu:#9aa3ad;--bd:#2a3039;--ac:#5b8def}}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+main{max-width:780px;margin:0 auto;padding:20px}.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:16px}
+textarea,input,button{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx);width:100%}
+textarea{min-height:140px;font-family:monospace;font-size:13px}button{cursor:pointer;width:auto}button.p{background:var(--ac);border-color:var(--ac);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.mu{color:var(--mu);font-size:13px}h1{font-size:20px}h2{font-size:16px;margin:0 0 10px}
+</style></head><body><main>
+<h1>VLESS Subscription Builder</h1>
+<div class="card">
+  <h2>1. Paste your VLESS links (one per line)</h2>
+  <textarea id="in" placeholder="vless://uuid@host:443?...#Server1&#10;vless://uuid@host2:443?...#Server2"></textarea>
+  <div class="row"><input id="title" placeholder="Profile name (optional)" style="flex:1;min-width:160px"><button class="p" onclick="build()">Build subscription</button></div>
+  <p class="mu">Everything runs in your browser; nothing is uploaded. Clients like Hiddify and v2rayNG can pick the fastest server automatically when a subscription has several links.</p>
+</div>
+<div class="card" id="out" style="display:none">
+  <h2>2. Save as a file in your repo</h2>
+  <p class="mu">File name (random, acts as the secret part of the URL): <b id="fname"></b></p>
+  <textarea id="res" readonly></textarea>
+  <div class="row"><button onclick="dl()">Download file</button><button onclick="cp()">Copy content</button></div>
+  <p class="mu">Put the file in the <code>sub/</code> folder, commit, and the subscription URL will be:<br><b id="url"></b></p>
+</div>
+<script>
+const $=id=>document.getElementById(id);let name='';
+function build(){
+  const links=$('in').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const bad=links.find(l=>!/^vless:\/\//i.test(l));
+  if(!links.length||bad){alert(bad?'Not a vless:// link:\n'+bad:'Paste at least one link');return}
+  const t=$('title').value.trim();
+  const body=(t?'#profile-title: '+t+'\n':'')+links.join('\n');
+  const b64=btoa(unescape(encodeURIComponent(body)));
+  const a=new Uint8Array(12);crypto.getRandomValues(a);
+  name=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');
+  $('res').value=b64;$('fname').textContent=name;
+  const base=location.href.replace(/index\.html.*$/,'').replace(/[?#].*$/,'').replace(/\/?$/,'/');
+  $('url').textContent=base+'sub/'+name;$('out').style.display='block';
+}
+function dl(){const u=URL.createObjectURL(new Blob([$('res').value],{type:'text/plain'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
+function cp(){navigator.clipboard.writeText($('res').value).then(()=>alert('Copied'))}
+</script></main></body></html>
