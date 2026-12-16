@@ -1,0 +1,27 @@
+name: Build subscription
+on:
+  schedule:
+    - cron: '0 */6 * * *'   # every 6 hours
+  workflow_dispatch:         # manual "Run workflow" button
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build sub file
+        env:
+          SOURCES: ${{ secrets.SOURCES }}
+          SUB_NAME: ${{ secrets.SUB_NAME }}
+          TITLE: ${{ vars.TITLE }}
+        run: node scripts/build.js
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add sub
+          git diff --cached --quiet || (git commit -m "Update subscription" && git push)
