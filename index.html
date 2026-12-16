@@ -14,10 +14,11 @@ textarea{min-height:140px;font-family:monospace;font-size:13px}button{cursor:poi
 </style></head><body><main>
 <h1>VLESS Subscription Builder</h1>
 <div class="card">
-  <h2>1. Paste your VLESS links (one per line)</h2>
-  <textarea id="in" placeholder="vless://uuid@host:443?...#Server1&#10;vless://uuid@host2:443?...#Server2"></textarea>
+  <h2>1. Paste VLESS links and/or subscription URLs (one per line)</h2>
+  <textarea id="in" placeholder="vless://uuid@host:443?...#Server1&#10;https://example.com/sub/abc123"></textarea>
   <div class="row"><input id="title" placeholder="Profile name (optional)" style="flex:1;min-width:160px"><button class="p" onclick="build()">Build subscription</button></div>
-  <p class="mu">Everything runs in your browser; nothing is uploaded. Clients like Hiddify and v2rayNG can pick the fastest server automatically when a subscription has several links.</p>
+  <p class="mu" id="status"></p>
+  <p class="mu">Subscription URLs are fetched by your browser, and many servers block that (CORS). If one fails, open it in a new tab, copy the content here, or use the auto-updating GitHub Action (see README). Everything runs in your browser; nothing is uploaded. Clients like Hiddify and v2rayNG can pick the fastest server automatically when a subscription has several links.</p>
 </div>
 <div class="card" id="out" style="display:none">
   <h2>2. Save as a file in your repo</h2>
@@ -28,10 +29,30 @@ textarea{min-height:140px;font-family:monospace;font-size:13px}button{cursor:poi
 </div>
 <script>
 const $=id=>document.getElementById(id);let name='';
-function build(){
-  const links=$('in').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-  const bad=links.find(l=>!/^vless:\/\//i.test(l));
-  if(!links.length||bad){alert(bad?'Not a vless:// link:\n'+bad:'Paste at least one link');return}
+function decodeSub(t){
+  t=t.trim();
+  if(/vless:\/\//i.test(t))return t;
+  try{const c=t.replace(/\s+/g,'').replace(/-/g,'+').replace(/_/g,'/');
+    const d=decodeURIComponent(escape(atob(c+'='.repeat((4-c.length%4)%4))));return d}catch(e){return t}
+}
+async function fetchSub(u){
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
+  try{const r=await fetch(u,{signal:ctl.signal});if(!r.ok)throw new Error('HTTP '+r.status);return decodeSub(await r.text())}
+  finally{clearTimeout(to)}
+}
+async function build(){
+  const lines=$('in').value.split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!s.startsWith('#'));
+  const bad=lines.find(l=>!/^(vless:\/\/|https?:\/\/)/i.test(l));
+  if(!lines.length||bad){alert(bad?'Not a vless:// link or http(s) URL:\n'+bad:'Paste at least one link');return}
+  const st=$('status');st.textContent='Working...';const set=new Set(),fails=[];
+  for(const l of lines){
+    if(/^vless:\/\//i.test(l)){set.add(l);continue}
+    try{decodeSub(await fetchSub(l)).split(/\r?\n/).map(x=>x.trim()).filter(x=>/^vless:\/\//i.test(x)).forEach(x=>set.add(x))}
+    catch(e){fails.push(l+' ('+(e.name==='AbortError'?'timeout':'blocked or unreachable')+')')}
+  }
+  const links=[...set];
+  st.textContent=links.length+' VLESS link(s) found'+(fails.length?'. Failed: '+fails.join('; '):'');
+  if(!links.length)return;
   const t=$('title').value.trim();
   const body=(t?'#profile-title: '+t+'\n':'')+links.join('\n');
   const b64=btoa(unescape(encodeURIComponent(body)));
